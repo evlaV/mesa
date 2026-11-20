@@ -100,7 +100,10 @@ def declare_options():
         B("radv_gfx11_full_size_cp_dma", False,
           ("Don't limit CP DMA to 32K sizes per packet on GFX11+. " +
            "Please test this and document which GFX11+ chips have broken CP DMA with sizes > 32K."),
-          c_name="gfx11_full_size_cp_dma")
+          c_name="gfx11_full_size_cp_dma"),
+        B("radv_disable_dcc_ac01_clears_gfx11", False,
+          "Disable DCC AC01 clears to workaround a hw bug with a CB condition race on GFX11.",
+          c_name="disable_dcc_ac01_clears_gfx11"),
     ]
 
     performance_options = [
