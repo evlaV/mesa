@@ -1,0 +1,3 @@
+test_custom_border_color_limits,Fail
+test_custom_border_color_srgb,Fail
+test_destruction_notifier_interfaces,Crash
