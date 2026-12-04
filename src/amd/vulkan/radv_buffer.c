@@ -330,7 +330,7 @@ radv_bo_virtual_bind(struct radv_device *device, uint32_t bind_count,
    for (uint32_t i = 0; i < bind_count; ++i) {
       if (!vm_explicit_sync_enabled) {
          result = ws->buffer_virtual_bind(ws, bind_infos[i].parent, bind_infos[i].offset, bind_infos[i].size,
-                                          bind_infos[i].bo, bind_infos[i].bo_offset, wait_count, waits);
+                                          bind_infos[i].bo, bind_infos[i].bo_offset);
          if (result != VK_SUCCESS)
             return i ? vk_device_set_lost(&device->vk, "Sparse binding operation partially failed") : result;
       }

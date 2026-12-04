@@ -271,8 +271,7 @@ struct radeon_winsys {
    void (*buffer_get_metadata)(struct radeon_winsys *ws, struct radeon_winsys_bo *bo, struct radeon_bo_metadata *md);
 
    VkResult (*buffer_virtual_bind)(struct radeon_winsys *ws, struct radeon_winsys_bo *parent, uint64_t offset,
-                                   uint64_t size, struct radeon_winsys_bo *bo, uint64_t bo_offset, uint32_t wait_count,
-                                   const struct vk_sync_wait *waits);
+                                   uint64_t size, struct radeon_winsys_bo *bo, uint64_t bo_offset);
 
    VkResult (*buffer_virtual_bind_many)(struct radeon_winsys *ws, uint32_t bind_count,
                                         struct radv_winsys_virtual_bind_info *binds, uint32_t wait_count,
