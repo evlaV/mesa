@@ -126,16 +126,17 @@ radv_amdgpu_bo_va_op_multi(struct radv_amdgpu_winsys *ws, uint32_t mapping_count
 {
    uint32_t wait_idx = 0;
    uint32_t signal_idx = 0;
+   int r;
 
    STACK_ARRAY(uint32_t, wait_syncobj, wait_count);
    STACK_ARRAY(uint64_t, wait_points, wait_count);
    STACK_ARRAY(uint32_t, signal_syncobj, signal_count);
    STACK_ARRAY(uint64_t, signal_points, signal_count);
 
-   if (!wait_syncobj)
-      return -ENOMEM;
-   if (!signal_syncobj)
-      return -ENOMEM;
+   if (!wait_syncobj || !wait_points || !signal_syncobj || !signal_points) {
+      r = -ENOMEM;
+      goto out;
+   }
 
    for (uint32_t i = 0; i < wait_count; ++i) {
       if (waits[i].sync->type == &vk_sync_dummy_type)
@@ -154,8 +155,15 @@ radv_amdgpu_bo_va_op_multi(struct radv_amdgpu_winsys *ws, uint32_t mapping_count
       ++signal_idx;
    }
 
-   return ac_drm_bo_va2_op_raw(ws->dev, mapping_count, (uint64_t)mappings, wait_count, (uint64_t)wait_syncobj,
-                               (uint64_t)wait_points, signal_count, (uint64_t)signal_syncobj, (uint64_t)signal_points);
+   r = ac_drm_bo_va2_op_raw(ws->dev, mapping_count, (uint64_t)mappings, wait_count, (uint64_t)wait_syncobj,
+                            (uint64_t)wait_points, signal_count, (uint64_t)signal_syncobj, (uint64_t)signal_points);
+
+out:
+   STACK_ARRAY_FINISH(wait_syncobj);
+   STACK_ARRAY_FINISH(wait_points);
+   STACK_ARRAY_FINISH(signal_syncobj);
+   STACK_ARRAY_FINISH(signal_points);
+   return r;
 }
 
 static uint64_t
