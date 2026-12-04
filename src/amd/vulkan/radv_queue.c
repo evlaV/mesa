@@ -35,11 +35,10 @@ radv_get_queue_global_priority(const VkDeviceQueueGlobalPriorityCreateInfo *pObj
    return vk_to_radeon_priority(pObj->globalPriority);
 }
 
-static VkResult
-radv_sparse_buffer_bind_memory(struct radv_device *device, const VkSparseBufferMemoryBindInfo *bind)
+static void
+radv_sparse_buffer_bind_memory(struct radv_device *device, const VkSparseBufferMemoryBindInfo *bind, struct util_dynarray *dst_ops)
 {
    VK_FROM_HANDLE(radv_buffer, buffer, bind->buffer);
-   VkResult result = VK_SUCCESS;
 
    struct radv_device_memory *mem = NULL;
    VkDeviceSize resourceOffset = 0;
@@ -65,10 +64,15 @@ radv_sparse_buffer_bind_memory(struct radv_device *device, const VkSparseBufferM
          }
       }
       if (size) {
-         result = radv_bo_virtual_bind(device, &buffer->vk.base, buffer->bo, resourceOffset, size, mem ? mem->bo : NULL,
-                                       memoryOffset);
-         if (result != VK_SUCCESS)
-            return result;
+         struct radv_winsys_virtual_bind_info bind_info = {
+            .parent = buffer->bo,
+            .bo = mem ? mem->bo : NULL,
+            .offset = resourceOffset,
+            .size = size,
+            .bo_offset = memoryOffset,
+            .private = &buffer->vk.base,
+         };
+         util_dynarray_append_typed(dst_ops, struct radv_winsys_virtual_bind_info, bind_info);
       }
       mem = cur_mem;
       resourceOffset = bind->pBinds[i].resourceOffset;
@@ -76,18 +80,22 @@ radv_sparse_buffer_bind_memory(struct radv_device *device, const VkSparseBufferM
       memoryOffset = bind->pBinds[i].memoryOffset;
    }
    if (size) {
-      result = radv_bo_virtual_bind(device, &buffer->vk.base, buffer->bo, resourceOffset, size, mem ? mem->bo : NULL,
-                                    memoryOffset);
+      struct radv_winsys_virtual_bind_info bind_info = {
+         .parent = buffer->bo,
+         .bo = mem ? mem->bo : NULL,
+         .offset = resourceOffset,
+         .size = size,
+         .bo_offset = memoryOffset,
+         .private = &buffer->vk.base,
+      };
+      util_dynarray_append_typed(dst_ops, struct radv_winsys_virtual_bind_info, bind_info);
    }
-
-   return result;
 }
 
-static VkResult
-radv_sparse_image_opaque_bind_memory(struct radv_device *device, const VkSparseImageOpaqueMemoryBindInfo *bind)
+static void
+radv_sparse_image_opaque_bind_memory(struct radv_device *device, const VkSparseImageOpaqueMemoryBindInfo *bind, struct util_dynarray *dst_ops)
 {
    VK_FROM_HANDLE(radv_image, image, bind->image);
-   VkResult result;
 
    for (uint32_t i = 0; i < bind->bindCount; ++i) {
       struct radv_device_memory *mem = NULL;
@@ -95,23 +103,25 @@ radv_sparse_image_opaque_bind_memory(struct radv_device *device, const VkSparseI
       if (bind->pBinds[i].memory != VK_NULL_HANDLE)
          mem = radv_device_memory_from_handle(bind->pBinds[i].memory);
 
-      result = radv_bo_virtual_bind(device, &image->vk.base, image->bindings[0].bo, bind->pBinds[i].resourceOffset,
-                                    bind->pBinds[i].size, mem ? mem->bo : NULL, bind->pBinds[i].memoryOffset);
-      if (result != VK_SUCCESS)
-         return result;
+      struct radv_winsys_virtual_bind_info bind_info = {
+         .parent = image->bindings[0].bo,
+         .bo = mem ? mem->bo : NULL,
+         .offset = bind->pBinds[i].resourceOffset,
+         .size = bind->pBinds[i].size,
+         .bo_offset = bind->pBinds[i].memoryOffset,
+         .private = &image->vk.base,
+      };
+      util_dynarray_append_typed(dst_ops, struct radv_winsys_virtual_bind_info, bind_info);
    }
-
-   return VK_SUCCESS;
 }
 
-static VkResult
-radv_sparse_image_bind_memory(struct radv_device *device, const VkSparseImageMemoryBindInfo *bind)
+static void
+radv_sparse_image_bind_memory(struct radv_device *device, const VkSparseImageMemoryBindInfo *bind, struct util_dynarray *dst_ops)
 {
    VK_FROM_HANDLE(radv_image, image, bind->image);
    const struct radv_physical_device *pdev = radv_device_physical(device);
    const struct radeon_surf *surface = &image->planes[0].surface;
    uint32_t bs = vk_format_get_blocksize(image->vk.format);
-   VkResult result;
 
    for (uint32_t i = 0; i < bind->bindCount; ++i) {
       struct radv_device_memory *mem = NULL;
@@ -157,10 +167,15 @@ radv_sparse_image_bind_memory(struct radv_device *device, const VkSparseImageMem
 
       if (whole_subres) {
          uint64_t size = (uint64_t)aligned_extent_width * aligned_extent_height * aligned_extent_depth * bs;
-         result = radv_bo_virtual_bind(device, &image->vk.base, image->bindings[0].bo, offset, size,
-                                       mem ? mem->bo : NULL, mem_offset);
-         if (result != VK_SUCCESS)
-            return result;
+         struct radv_winsys_virtual_bind_info bind_info = {
+            .parent = image->bindings[0].bo,
+            .bo = mem ? mem->bo : NULL,
+            .offset = offset,
+            .size = size,
+            .bo_offset = mem_offset,
+            .private = &image->vk.base,
+         };
+         util_dynarray_append_typed(dst_ops, struct radv_winsys_virtual_bind_info, bind_info);
       } else {
          uint32_t img_y_increment = pitch * bs * surface->prt_tile_depth;
          uint32_t mem_y_increment = aligned_extent_width * bs * surface->prt_tile_depth;
@@ -171,41 +186,38 @@ radv_sparse_image_bind_memory(struct radv_device *device, const VkSparseImageMem
             for (unsigned y = 0; y < bind_extent.height; y += surface->prt_tile_height) {
                uint64_t bo_offset = offset + (uint64_t)img_y_increment * y;
 
-               result = radv_bo_virtual_bind(device, &image->vk.base, image->bindings[0].bo, bo_offset, size,
-                                             mem ? mem->bo : NULL,
-                                             mem_offset + (uint64_t)mem_y_increment * y + mem_z_increment * z);
-               if (result != VK_SUCCESS)
-                  return result;
+               struct radv_winsys_virtual_bind_info bind_info = {
+                  .parent = image->bindings[0].bo,
+                  .bo = mem ? mem->bo : NULL,
+                  .offset = bo_offset,
+                  .size = size,
+                  .bo_offset = mem_offset + (uint64_t)mem_y_increment * y + mem_z_increment * z,
+                  .private = &image->vk.base,
+               };
+               util_dynarray_append_typed(dst_ops, struct radv_winsys_virtual_bind_info, bind_info);
             }
          }
       }
    }
-
-   return VK_SUCCESS;
 }
 
 static VkResult
 radv_queue_submit_bind_sparse_memory(struct radv_device *device, struct vk_queue_submit *submission)
 {
-   for (uint32_t i = 0; i < submission->buffer_bind_count; ++i) {
-      VkResult result = radv_sparse_buffer_bind_memory(device, submission->buffer_binds + i);
-      if (result != VK_SUCCESS)
-         return result;
-   }
+   struct util_dynarray binds = UTIL_DYNARRAY_INIT;
 
-   for (uint32_t i = 0; i < submission->image_opaque_bind_count; ++i) {
-      VkResult result = radv_sparse_image_opaque_bind_memory(device, submission->image_opaque_binds + i);
-      if (result != VK_SUCCESS)
-         return result;
-   }
+   for (uint32_t i = 0; i < submission->buffer_bind_count; ++i)
+      radv_sparse_buffer_bind_memory(device, submission->buffer_binds + i, &binds);
 
-   for (uint32_t i = 0; i < submission->image_bind_count; ++i) {
-      VkResult result = radv_sparse_image_bind_memory(device, submission->image_binds + i);
-      if (result != VK_SUCCESS)
-         return result;
-   }
+   for (uint32_t i = 0; i < submission->image_opaque_bind_count; ++i)
+      radv_sparse_image_opaque_bind_memory(device, submission->image_opaque_binds + i, &binds);
 
-   return VK_SUCCESS;
+   for (uint32_t i = 0; i < submission->image_bind_count; ++i)
+      radv_sparse_image_bind_memory(device, submission->image_binds + i, &binds);
+
+   return radv_bo_virtual_bind(device, util_dynarray_num_elements(&binds, struct radv_winsys_virtual_bind_info),
+                               binds.data, submission->wait_count, submission->waits, submission->signal_count,
+                               submission->signals);
 }
 
 static VkResult
@@ -1107,7 +1119,6 @@ radv_update_preamble_cs(struct radv_queue_state *queue_state, struct radv_queue 
        queue_state->continue_preamble_cs || scratch_bo != queue_state->scratch_bo ||
        compute_scratch_bo != queue_state->compute_scratch_bo || esgs_ring_bo != queue_state->esgs_ring_bo ||
        gsvs_ring_bo != queue_state->gsvs_ring_bo || descriptor_bo != queue_state->descriptor_bo) {
-
       if (radv_vm_explicit_sync_enabled(pdev)) {
          bool success =
             device->ws->ctx_wait_idle(queue->hw_ctx, radv_queue_ring(queue), queue->vk.index_in_family);
@@ -1886,25 +1897,28 @@ radv_queue_sparse_submit(struct vk_queue *vqueue, struct vk_queue_submit *submis
 {
    struct radv_queue *queue = (struct radv_queue *)vqueue;
    struct radv_device *device = radv_queue_device(queue);
+   const struct radv_physical_device *pdev = radv_device_physical(device);
    VkResult result;
 
    result = radv_queue_submit_bind_sparse_memory(device, submission);
    if (result != VK_SUCCESS)
       goto fail;
 
-   /* We do a CPU wait here, in part to avoid more winsys mechanisms. In the likely kernel explicit
-    * sync mechanism, we'd need to do a CPU wait anyway. Haven't seen this be a perf issue yet, but
-    * we have to make sure the queue always has its submission thread enabled. */
-   result = vk_sync_wait_many(&device->vk, submission->wait_count, submission->waits, 0, UINT64_MAX);
-   if (result != VK_SUCCESS)
-      goto fail;
-
-   /* Ignore all the commandbuffers. They're necessarily empty anyway. */
-
-   for (unsigned i = 0; i < submission->signal_count; ++i) {
-      result = vk_sync_signal(&device->vk, submission->signals[i].sync, submission->signals[i].signal_value);
+   if (!radv_vm_explicit_sync_enabled(pdev)) {
+      /* We do a CPU wait here, in part to avoid more winsys mechanisms. In the likely kernel explicit
+       * sync mechanism, we'd need to do a CPU wait anyway. Haven't seen this be a perf issue yet, but
+       * we have to make sure the queue always has its submission thread enabled. */
+      result = vk_sync_wait_many(&device->vk, submission->wait_count, submission->waits, 0, UINT64_MAX);
       if (result != VK_SUCCESS)
          goto fail;
+
+      /* Ignore all the commandbuffers. They're necessarily empty anyway. */
+
+      for (unsigned i = 0; i < submission->signal_count; ++i) {
+         result = vk_sync_signal(&device->vk, submission->signals[i].sync, submission->signals[i].signal_value);
+         if (result != VK_SUCCESS)
+            goto fail;
+      }
    }
 
 fail:
@@ -1926,10 +1940,18 @@ radv_queue_submit(struct vk_queue *vqueue, struct vk_queue_submit *submission)
 {
    struct radv_queue *queue = (struct radv_queue *)vqueue;
    struct radv_device *device = radv_queue_device(queue);
+   const struct radv_physical_device *pdev = radv_device_physical(device);
+   VkResult result;
 
-   VkResult result = radv_queue_submit_bind_sparse_memory(device, submission);
-   if (result != VK_SUCCESS)
-      goto fail;
+   if (submission->buffer_bind_count || submission->image_bind_count || submission->image_opaque_bind_count) {
+      result = radv_queue_submit_bind_sparse_memory(device, submission);
+      if (result != VK_SUCCESS)
+         goto fail;
+
+      assert(!submission->command_buffer_count);
+      if (radv_vm_explicit_sync_enabled(pdev))
+         return VK_SUCCESS;
+   }
 
    if (!submission->command_buffer_count && !submission->wait_count && !submission->signal_count)
       return VK_SUCCESS;

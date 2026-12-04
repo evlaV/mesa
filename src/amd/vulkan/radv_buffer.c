@@ -325,25 +325,40 @@ radv_bo_destroy(struct radv_device *device, struct vk_object_base *object, struc
 }
 
 VkResult
-radv_bo_virtual_bind(struct radv_device *device, struct vk_object_base *object, struct radeon_winsys_bo *parent,
-                     uint64_t offset, uint64_t size, struct radeon_winsys_bo *bo, uint64_t bo_offset)
+radv_bo_virtual_bind(struct radv_device *device, uint32_t bind_count,
+                     struct radv_winsys_virtual_bind_info *bind_infos, uint32_t wait_count,
+                     const struct vk_sync_wait *waits, uint32_t signal_count, const struct vk_sync_signal *signals)
 {
    struct radv_physical_device *pdev = radv_device_physical(device);
    struct radv_instance *instance = radv_physical_device_instance(pdev);
+   const bool vm_explicit_sync_enabled = radv_vm_explicit_sync_enabled(pdev);
    struct radeon_winsys *ws = device->ws;
    VkResult result;
 
-   result = ws->buffer_virtual_bind(ws, parent, offset, size, bo, bo_offset);
-   if (result != VK_SUCCESS)
-      return result;
+   if (vm_explicit_sync_enabled) {
+      result = ws->buffer_virtual_bind_many(ws, bind_count, bind_infos, wait_count, waits, signal_count, signals);
+      if (result != VK_SUCCESS)
+         return result;
+   }
 
-   if (bo)
-      radv_rmv_log_sparse_add_residency(device, parent, offset);
-   else
-      radv_rmv_log_sparse_remove_residency(device, parent, offset);
+   for (uint32_t i = 0; i < bind_count; ++i) {
+      if (!vm_explicit_sync_enabled) {
+         result = ws->buffer_virtual_bind(ws, bind_infos[i].parent, bind_infos[i].offset, bind_infos[i].size,
+                                          bind_infos[i].bo, bind_infos[i].bo_offset);
+         if (result != VK_SUCCESS)
+            return i ? vk_device_set_lost(&device->vk, "Sparse binding operation partially failed") : result;
+      }
 
-   vk_address_binding_report(&instance->vk, object, radv_buffer_get_va(parent) + offset, size,
-                             bo ? VK_DEVICE_ADDRESS_BINDING_TYPE_BIND_EXT : VK_DEVICE_ADDRESS_BINDING_TYPE_UNBIND_EXT);
+      if (bind_infos[i].bo)
+         radv_rmv_log_sparse_add_residency(device, bind_infos[i].parent, bind_infos[i].offset);
+      else
+         radv_rmv_log_sparse_remove_residency(device, bind_infos[i].parent, bind_infos[i].offset);
+
+      vk_address_binding_report(
+         &instance->vk, (struct vk_object_base *)bind_infos[i].private,
+         radv_buffer_get_va(bind_infos[i].parent) + bind_infos[i].offset, bind_infos[i].size,
+         bind_infos[i].bo ? VK_DEVICE_ADDRESS_BINDING_TYPE_BIND_EXT : VK_DEVICE_ADDRESS_BINDING_TYPE_UNBIND_EXT);
+   }
 
    return VK_SUCCESS;
 }
