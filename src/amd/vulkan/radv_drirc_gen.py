@@ -160,6 +160,9 @@ def declare_options():
         B("radv_enable_custom_border_on_compute_queue", False,
           "Force enable custom border color on compute queue.",
           c_name="enable_custom_border_on_compute_queue"),
+        B("radv_vm_explicit_sync", False,
+          "Disable implicit sync for VM ops",
+          c_name="vm_explicit_sync"),
     ]
 
     misc_options = [
