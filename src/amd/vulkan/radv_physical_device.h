@@ -293,4 +293,11 @@ radv_get_combined_image_sampler_offset(const struct radv_physical_device *pdev)
    return radv_get_combined_image_sampler_desc_size(pdev) - RADV_SAMPLER_DESC_SIZE;
 }
 
+static inline bool
+radv_vm_explicit_sync_enabled(const struct radv_physical_device *pdev)
+{
+   const struct radv_instance *instance = radv_physical_device_instance(pdev);
+   return pdev->info.has_explicit_sync_vm_ops && instance->drirc.features.vm_explicit_sync;
+}
+
 #endif /* RADV_PHYSICAL_DEVICE_H */

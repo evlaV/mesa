@@ -876,7 +876,6 @@ radv_update_preamble_cs(struct radv_queue_state *queue_state, struct radv_queue 
 {
    struct radv_device *device = radv_queue_device(queue);
    const struct radv_physical_device *pdev = radv_device_physical(device);
-   const struct radv_instance *instance = radv_physical_device_instance(pdev);
    struct radeon_winsys *ws = device->ws;
    struct radeon_winsys_bo *scratch_bo = queue_state->scratch_bo;
    struct radeon_winsys_bo *descriptor_bo = queue_state->descriptor_bo;
@@ -1139,7 +1138,7 @@ radv_update_preamble_cs(struct radv_queue_state *queue_state, struct radv_queue 
        compute_scratch_bo != queue_state->compute_scratch_bo || esgs_ring_bo != queue_state->esgs_ring_bo ||
        gsvs_ring_bo != queue_state->gsvs_ring_bo || descriptor_bo != queue_state->descriptor_bo) {
 
-      if (radv_device_physical(device)->info.has_explicit_sync_vm_ops && instance->drirc.features.vm_explicit_sync) {
+      if (radv_vm_explicit_sync_enabled(pdev)) {
          bool success =
             device->ws->ctx_wait_idle(queue->hw_ctx, radv_queue_ring(queue), queue->vk.index_in_family);
          if (!success) {
@@ -1864,7 +1863,7 @@ radv_queue_sparse_submit(struct vk_queue *vqueue, struct vk_queue_submit *submis
    if (result != VK_SUCCESS)
       goto fail;
 
-   if (!pdev->info.has_explicit_sync_vm_ops) {
+   if (!radv_vm_explicit_sync_enabled(pdev)) {
       /* We do a CPU wait here, in part to avoid more winsys mechanisms. In the likely kernel explicit
        * sync mechanism, we'd need to do a CPU wait anyway. Haven't seen this be a perf issue yet, but
        * we have to make sure the queue always has its submission thread enabled. */
@@ -1910,7 +1909,7 @@ radv_queue_submit(struct vk_queue *vqueue, struct vk_queue_submit *submission)
          goto fail;
 
       assert(!submission->command_buffer_count);
-      if (pdev->info.has_explicit_sync_vm_ops)
+      if (radv_vm_explicit_sync_enabled(pdev))
          return VK_SUCCESS;
    }
 

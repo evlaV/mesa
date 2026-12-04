@@ -318,16 +318,17 @@ radv_bo_virtual_bind(struct radv_device *device, uint32_t bind_count,
    struct radv_physical_device *pdev = radv_device_physical(device);
    struct radv_instance *instance = radv_physical_device_instance(pdev);
    struct radeon_winsys *ws = device->ws;
+   const bool vm_explicit_sync_enabled = radv_vm_explicit_sync_enabled(pdev);
    VkResult result;
 
-   if (pdev->info.has_explicit_sync_vm_ops) {
+   if (vm_explicit_sync_enabled) {
       result = ws->buffer_virtual_bind_many(ws, bind_count, bind_infos, wait_count, waits, signal_count, signals);
       if (result != VK_SUCCESS)
          return result;
    }
 
    for (uint32_t i = 0; i < bind_count; ++i) {
-      if (!pdev->info.has_explicit_sync_vm_ops) {
+      if (!vm_explicit_sync_enabled) {
          result = ws->buffer_virtual_bind(ws, bind_infos[i].parent, bind_infos[i].offset, bind_infos[i].size,
                                           bind_infos[i].bo, bind_infos[i].bo_offset, wait_count, waits);
          if (result != VK_SUCCESS)
