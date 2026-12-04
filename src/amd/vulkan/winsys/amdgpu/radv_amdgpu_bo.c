@@ -155,8 +155,8 @@ radv_amdgpu_bo_va_op_multi(struct radv_amdgpu_winsys *ws, uint32_t mapping_count
       ++signal_idx;
    }
 
-   r = ac_drm_bo_va2_op_raw(ws->dev, mapping_count, (uint64_t)mappings, wait_count, (uint64_t)wait_syncobj,
-                            (uint64_t)wait_points, signal_count, (uint64_t)signal_syncobj, (uint64_t)signal_points);
+   r = ac_drm_bo_va2_op_raw(ws->dev, mapping_count, (uint64_t)mappings, wait_idx, (uint64_t)wait_syncobj,
+                            (uint64_t)wait_points, signal_idx, (uint64_t)signal_syncobj, (uint64_t)signal_points);
 
 out:
    STACK_ARRAY_FINISH(wait_syncobj);
