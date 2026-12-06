@@ -1124,7 +1124,7 @@
         "description": "radv: keep MSRTSS multisampled data across suspended render passes",
         "nominated": true,
         "nomination_type": 2,
-        "resolution": 0,
+        "resolution": 1,
         "main_sha": null,
         "because_sha": "51d0568d767277d9bc345feb1e7e45c7b7c7ec5c",
         "notes": null
