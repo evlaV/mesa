@@ -524,7 +524,7 @@
         "description": "radv/nir/opt_tid_function: fix def_used tracking for shuffle_lohi_to_xor optimization",
         "nominated": true,
         "nomination_type": 2,
-        "resolution": 0,
+        "resolution": 1,
         "main_sha": null,
         "because_sha": "ec0875f62d1d022a461aae196dbd6125cf742c17",
         "notes": null
