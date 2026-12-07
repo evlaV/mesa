@@ -1134,7 +1134,7 @@
         "description": "radv: adjust the SDMA workaround for E5B9G9R9 on GFX10.3",
         "nominated": true,
         "nomination_type": 2,
-        "resolution": 0,
+        "resolution": 1,
         "main_sha": null,
         "because_sha": "d6ad437c38f871ff88955a3d8a880ad7f517148f",
         "notes": null
